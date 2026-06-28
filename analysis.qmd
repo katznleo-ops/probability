@@ -1,5 +1,5 @@
 ---
-title: "Probability"
+title: "Probability & Sequential Analysis of Loaded Dice"
 author: "Leo Katz"
 format: html
 execute:
@@ -8,5 +8,147 @@ execute:
 
 ```{r}
 #| message: false
+#| warning: false
 library(tidyverse)
+```
+
+This report walks through a series of probability and simulation exercises exploring the differences between fair and loaded dice, followed by a sequential analysis showing how we can detect a loaded die over time.
+
+## Topic 1: Simulation of Fair Dice Rolls
+
+We begin by examining the behavior of rolling two fair dice. Under a fair die, each face (1 through 6) has an equal probability of $1/6$. When two dice are rolled and their values summed, the resulting distribution is symmetric and centered around 7. 
+
+By simulating rolling two fair dice across various numbers of throws ($n = 10, 20, 50, 100, 1000$), we can watch the empirical distributions converge to the theoretical binomial-like shape.
+
+```{r}
+#| cache: true
+throw_dice <- function(n, weights = rep(1/6, 6)) {
+  die1 <- sample(1:6, size = n, replace = TRUE, prob = weights)
+  die2 <- sample(1:6, size = n, replace = TRUE, prob = weights)
+  die1 + die2
+}
+```
+
+```{r}
+set.seed(10)
+ns <- c(10, 20, 50, 100, 1000)
+map_dfr(ns, ~ tibble(n = .x, sum = throw_dice(.x))) %>%
+  mutate(n = factor(n, levels = ns)) %>%
+  ggplot(aes(x = sum)) +
+  geom_histogram(binwidth = 1, boundary = 0.5, color = "black", fill = "lightblue") +
+  scale_x_continuous(breaks = 2:12) +
+  facet_wrap(~ n, scales = "free_y", nrow = 1) +
+  labs(title = "Simulation of Fair Dice Rolls as Throws Increase",
+       subtitle = "Histograms for n = 10, 20, 50, 100, 1000 rolls of two fair dice (free y-axes)",
+       x = "Sum of Two Dice",
+       y = "Frequency")
+```
+
+As the number of rolls grows, the variance in the shape decreases, illustrating the Law of Large Numbers.
+
+---
+
+## Topic 2: Loaded Die Analysis
+
+Next, we introduce a loaded die. Under this specific loaded model, the probability of rolling a 6 is $30\%$, while the other five faces (1 through 5) share the remaining $70\%$ probability equally ($14\%$ each).
+
+### Theoretical Probability Distributions
+
+We compare the theoretical Probability Mass Functions (PDF/PMF) of a single fair die versus this loaded die.
+
+```{r}
+theoretical_pdf <- tibble(
+  Face = factor(rep(1:6, 2)),
+  Probability = c(rep(1/6, 6), rep(0.14, 5), 0.30),
+  Type = factor(rep(c("Fair", "Loaded"), each = 6), levels = c("Fair", "Loaded"))
+)
+
+ggplot(theoretical_pdf, aes(x = Face, y = Probability, fill = Type)) +
+  geom_col(color = "black", show.legend = FALSE) +
+  facet_wrap(~ Type) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  scale_fill_manual(values = c("Fair" = "lightblue", "Loaded" = "coral")) +
+  labs(title = "Theoretical Probability Distribution (PDF) of a Single Die",
+       subtitle = "Comparing a Fair Die (1/6 each) and a Loaded Die (five at 0.14, one at 0.30)",
+       y = "Probability",
+       x = "Face Value")
+```
+
+### Empirical Outcomes of the Loaded Die
+
+To see the loaded die in action, we draw a sample of 200 rolls from this distribution and observe the empirical counts of each face value.
+
+```{r}
+set.seed(10)
+rolls_200 <- sample(1:6, size = 200, replace = TRUE, prob = c(rep(0.14, 5), 0.30))
+
+tibble(Face = factor(rolls_200, levels = 1:6)) %>%
+  ggplot(aes(x = Face)) +
+  geom_bar(color = "black", fill = "coral") +
+  scale_x_discrete(drop = FALSE) +
+  labs(title = "Empirical Distribution of 200 Throws of a Loaded Die",
+       subtitle = "Loaded die with P(6) = 0.30 and P(1..5) = 0.14",
+       y = "Count",
+       x = "Face Value")
+```
+
+---
+
+## Topic 3: Time-Series of Belief (Bayesian Updating)
+
+If we were handed a die and did not know whether it was fair or loaded, we could use Bayesian updating to update our belief after each roll. 
+
+We define the log likelihood ratio for each roll as:
+$$\text{log\_lr}(x_i) = \log\left(\frac{P(x_i \mid \text{Loaded})}{P(x_i \mid \text{Fair})}\right)$$
+
+Under a flat prior probability ($P(\text{Loaded}) = P(\text{Fair}) = 0.5$), the posterior probability after $k$ rolls is calculated from the cumulative log likelihood ratios:
+$$P(\text{Loaded} \mid x_1, \dots, x_k) = \frac{1}{1 + e^{-\sum_{i=1}^k \text{log\_lr}(x_i)}}$$
+
+We plot this running belief over our 200 rolls.
+
+```{r}
+#| cache: true
+log_lr <- function(rolls) {
+  lr <- ifelse(rolls == 6, 0.30 / (1/6), 0.14 / (1/6))
+  log(lr)
+}
+```
+
+```{r}
+tibble(
+  Roll = 1:200,
+  Posterior = 1 / (1 + exp(-cumsum(log_lr(rolls_200))))
+) %>%
+  ggplot(aes(x = Roll, y = Posterior)) +
+  geom_point(color = "coral", alpha = 0.8) +
+  geom_line(color = "coral", alpha = 0.5) +
+  geom_hline(yintercept = 0.95, linetype = "dashed", color = "darkred") +
+  scale_y_continuous(labels = scales::percent_format()) +
+  labs(title = "Running Posterior Probability of Loaded Die",
+       subtitle = "Calculated over 200 rolls (dashed red line at 95% threshold)",
+       x = "Roll Number",
+       y = "Posterior Probability")
+```
+
+---
+
+## Topic 4: Stopping-Time Distribution
+
+To understand how quickly we can typically confirm that a die is loaded, we run a simulation. We repeat the experiment 1,000 times. For each trial, we draw rolls until the running posterior probability first crosses $0.95$, and record how many rolls that took (the stopping time).
+
+```{r}
+set.seed(10)
+stopping_times <- map_int(1:1000, ~ {
+  rolls <- sample(1:6, size = 1000, replace = TRUE, prob = c(0.14, 0.14, 0.14, 0.14, 0.14, 0.30))
+  posteriors <- 1 / (1 + exp(-cumsum(log_lr(rolls))))
+  which(posteriors >= 0.95)[1]
+})
+
+tibble(Stopping_Time = stopping_times) %>%
+  ggplot(aes(x = Stopping_Time)) +
+  geom_histogram(binwidth = 10, color = "black", fill = "coral") +
+  labs(title = "Distribution of Stopping Times to Detect a Loaded Die",
+       subtitle = "1,000 simulated trials to reach a 95% posterior probability threshold",
+       x = "Number of Rolls Required (Stopping Time)",
+       y = "Frequency")
 ```

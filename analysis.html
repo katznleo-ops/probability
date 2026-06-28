@@ -8,7 +8,7 @@
 
 <meta name="author" content="Leo Katz">
 
-<title>Probability</title>
+<title>Probability &amp; Sequential Analysis of Loaded Dice</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -39,6 +39,35 @@ ul.task-list li input[type="checkbox"] {
 <link href="analysis_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="analysis_files/libs/bootstrap/bootstrap-f4705677383e10f50bc695e0ed02b7d4.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 </head>
 
@@ -50,7 +79,7 @@ ul.task-list li input[type="checkbox"] {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Probability</h1>
+<h1 class="title">Probability &amp; Sequential Analysis of Loaded Dice</h1>
 </div>
 
 
@@ -73,7 +102,84 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
-
+<p>This report walks through a series of probability and simulation exercises exploring the differences between fair and loaded dice, followed by a sequential analysis showing how we can detect a loaded die over time.</p>
+<section id="topic-1-simulation-of-fair-dice-rolls" class="level2">
+<h2 class="anchored" data-anchor-id="topic-1-simulation-of-fair-dice-rolls">Topic 1: Simulation of Fair Dice Rolls</h2>
+<p>We begin by examining the behavior of rolling two fair dice. Under a fair die, each face (1 through 6) has an equal probability of <span class="math inline">\(1/6\)</span>. When two dice are rolled and their values summed, the resulting distribution is symmetric and centered around 7.</p>
+<p>By simulating rolling two fair dice across various numbers of throws (<span class="math inline">\(n = 10, 20, 50, 100, 1000\)</span>), we can watch the empirical distributions converge to the theoretical binomial-like shape.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="analysis_files/figure-html/unnamed-chunk-3-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>As the number of rolls grows, the variance in the shape decreases, illustrating the Law of Large Numbers.</p>
+<hr>
+</section>
+<section id="topic-2-loaded-die-analysis" class="level2">
+<h2 class="anchored" data-anchor-id="topic-2-loaded-die-analysis">Topic 2: Loaded Die Analysis</h2>
+<p>Next, we introduce a loaded die. Under this specific loaded model, the probability of rolling a 6 is <span class="math inline">\(30\%\)</span>, while the other five faces (1 through 5) share the remaining <span class="math inline">\(70\%\)</span> probability equally (<span class="math inline">\(14\%\)</span> each).</p>
+<section id="theoretical-probability-distributions" class="level3">
+<h3 class="anchored" data-anchor-id="theoretical-probability-distributions">Theoretical Probability Distributions</h3>
+<p>We compare the theoretical Probability Mass Functions (PDF/PMF) of a single fair die versus this loaded die.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="analysis_files/figure-html/unnamed-chunk-4-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="empirical-outcomes-of-the-loaded-die" class="level3">
+<h3 class="anchored" data-anchor-id="empirical-outcomes-of-the-loaded-die">Empirical Outcomes of the Loaded Die</h3>
+<p>To see the loaded die in action, we draw a sample of 200 rolls from this distribution and observe the empirical counts of each face value.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="analysis_files/figure-html/unnamed-chunk-5-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<hr>
+</section>
+</section>
+<section id="topic-3-time-series-of-belief-bayesian-updating" class="level2">
+<h2 class="anchored" data-anchor-id="topic-3-time-series-of-belief-bayesian-updating">Topic 3: Time-Series of Belief (Bayesian Updating)</h2>
+<p>If we were handed a die and did not know whether it was fair or loaded, we could use Bayesian updating to update our belief after each roll.</p>
+<p>We define the log likelihood ratio for each roll as: <span class="math display">\[\text{log\_lr}(x_i) = \log\left(\frac{P(x_i \mid \text{Loaded})}{P(x_i \mid \text{Fair})}\right)\]</span></p>
+<p>Under a flat prior probability (<span class="math inline">\(P(\text{Loaded}) = P(\text{Fair}) = 0.5\)</span>), the posterior probability after <span class="math inline">\(k\)</span> rolls is calculated from the cumulative log likelihood ratios: <span class="math display">\[P(\text{Loaded} \mid x_1, \dots, x_k) = \frac{1}{1 + e^{-\sum_{i=1}^k \text{log\_lr}(x_i)}}\]</span></p>
+<p>We plot this running belief over our 200 rolls.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="analysis_files/figure-html/unnamed-chunk-7-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<hr>
+</section>
+<section id="topic-4-stopping-time-distribution" class="level2">
+<h2 class="anchored" data-anchor-id="topic-4-stopping-time-distribution">Topic 4: Stopping-Time Distribution</h2>
+<p>To understand how quickly we can typically confirm that a die is loaded, we run a simulation. We repeat the experiment 1,000 times. For each trial, we draw rolls until the running posterior probability first crosses <span class="math inline">\(0.95\)</span>, and record how many rolls that took (the stopping time).</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="analysis_files/figure-html/unnamed-chunk-8-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
 
 </main>
 <!-- /main column -->
